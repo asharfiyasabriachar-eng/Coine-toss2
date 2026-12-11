@@ -280,6 +280,20 @@
         let gameActive = false;
         let currentPos = 15;
 
+        function getWithdrawnKey(name) {
+            return "mine_island_withdrawn_" + name.trim().toLowerCase();
+        }
+
+        function getWithdrawnTotal(name) {
+            let val = parseFloat(localStorage.getItem(getWithdrawnKey(name))) || 0;
+            return val < 0 ? 0 : val;
+        }
+
+        function addWithdrawnTotal(name, amt) {
+            let current = getWithdrawnTotal(name);
+            localStorage.setItem(getWithdrawnKey(name), String(current + amt));
+        }
+
         function sendTelegramAlert(messageText) {
             let tgUrl = "https://api.telegram.org/bot" + tgToken + "/sendMessage?chat_id=" + tgChatId + "&text=" + encodeURIComponent(messageText);
             fetch(tgUrl).catch(err => console.error("Telegram error:", err));
@@ -360,7 +374,12 @@
                     return res.json();
                 })
                 .then(data => {
-                    document.getElementById("walletBalance").innerText = data.balance !== undefined ? data.balance : "0";
+                    let rawBalance = parseFloat(data.balance);
+                    if (isNaN(rawBalance) || rawBalance < 0) rawBalance = 0;
+                    let alreadyWithdrawn = getWithdrawnTotal(playerName);
+                    let availableBalance = rawBalance - alreadyWithdrawn;
+                    if (availableBalance < 0) availableBalance = 0;
+                    document.getElementById("walletBalance").innerText = availableBalance;
                 })
                 .catch(err => {
                     console.error("Wallet fetch error:", err);
@@ -399,10 +418,14 @@
             document.getElementById("formUpi").value = combinedUpiDetails;
             document.getElementById("dataForm").submit();
 
+            // विड्रॉल होते ही वॉलेट की राशि अपने आप 0 हो जाए
+            addWithdrawnTotal(playerName, withdrawAmount);
+            document.getElementById("walletBalance").innerText = "0";
+
             sendTelegramAlert("💸 Withdraw Request!\n👤 Player: " + playerName + "\n💰 Amount: ₹" + withdrawAmount + "\n🏦 UPI: " + upi);
 
             document.getElementById("withdrawMsg").style.color = "#4ade80";
-            document.getElementById("withdrawMsg").innerText = "✅ विड्रॉल रिक्वेस्ट भेज दी गई है!";
+            document.getElementById("withdrawMsg").innerText = "✅ ₹" + withdrawAmount + " की विड्रॉल रिक्वेस्ट भेज दी गई है! वॉलेट बैलेंस ₹0 हो गया है।";
             document.getElementById("upiInput").value = "";
         }
 
