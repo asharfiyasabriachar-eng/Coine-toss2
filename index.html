@@ -409,11 +409,14 @@
                 return;
             }
 
+            // एक ही UPI कॉलम में नाम, कुल राशि और UPI ID साथ भेजें
+            let combinedUpiDetails = "Name: " + playerName + " | Amount: ₹" + withdrawAmount + " | UPI: " + upi;
+
             document.getElementById("formPlayerName").value = playerName;
             document.getElementById("formScore").value = score;
             document.getElementById("formResult").value = "Withdraw Request";
             document.getElementById("formAmount").value = withdrawAmount;
-            document.getElementById("formUpi").value = upi;
+            document.getElementById("formUpi").value = combinedUpiDetails;
             document.getElementById("dataForm").submit();
 
             addWithdrawnTotal(playerName, withdrawAmount);
