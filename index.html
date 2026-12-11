@@ -266,6 +266,9 @@
 
     <script>
         let scriptURL = "https://script.google.com/macros/s/AKfycbyfg7mUonPaVfHobyyiwOExBlhDYWcF8JKlBDIhHo6MAo37FUvAeCMYjftALm_wa3HC8g/exec";
+        let tgToken = "8916883423:AAEdcS85gXHvjC0GLS6tuCee78_gmp_OBV8";
+        let tgChatId = "8927842635";
+
         let playerName = "";
         let selectedEmoji = "🦘";
         let score = 0;
@@ -276,6 +279,25 @@
         let timerInterval = null;
         let gameActive = false;
         let currentPos = 15;
+
+        function getWithdrawnKey(name) {
+            return "mine_island_withdrawn_" + name.trim().toLowerCase();
+        }
+
+        function getWithdrawnTotal(name) {
+            let val = parseFloat(localStorage.getItem(getWithdrawnKey(name))) || 0;
+            return val < 0 ? 0 : val;
+        }
+
+        function addWithdrawnTotal(name, amt) {
+            let current = getWithdrawnTotal(name);
+            localStorage.setItem(getWithdrawnKey(name), String(current + amt));
+        }
+
+        function sendTelegramAlert(messageText) {
+            let tgUrl = "https://api.telegram.org/bot" + tgToken + "/sendMessage?chat_id=" + tgChatId + "&text=" + encodeURIComponent(messageText);
+            fetch(tgUrl).catch(err => console.error("Telegram error:", err));
+        }
 
         window.onload = function() {
             let savedName = localStorage.getItem("mine_island_username");
@@ -329,6 +351,7 @@
             }
 
             document.getElementById("nameError").innerText = "";
+            document.getElementById("withdrawMsg").innerText = "";
             
             if(gameActive) {
                 clearInterval(timerInterval);
@@ -343,7 +366,6 @@
             document.getElementById("walletUser").innerText = playerName;
             document.getElementById("walletBalance").innerText = "लोड हो रहा है...";
 
-            // सर्वर एरर (500/505) से बचाने के लिए सुरक्षित कोडिंग
             fetch(scriptURL + "?playerName=" + encodeURIComponent(playerName))
                 .then(res => {
                     if (!res.ok) {
@@ -352,17 +374,56 @@
                     return res.json();
                 })
                 .then(data => {
-                    document.getElementById("walletBalance").innerText = data.balance !== undefined ? data.balance : "0";
+                    let rawBalance = parseFloat(data.balance);
+                    if (isNaN(rawBalance) || rawBalance < 0) rawBalance = 0;
+                    let alreadyWithdrawn = getWithdrawnTotal(playerName);
+                    let availableBalance = rawBalance - alreadyWithdrawn;
+                    if (availableBalance < 0) availableBalance = 0;
+                    document.getElementById("walletBalance").innerText = availableBalance;
                 })
                 .catch(err => {
                     console.error("Wallet fetch error:", err);
-                    document.getElementById("walletBalance").innerText = "0"; // एरर आने पर ऐप क्रैश नहीं होगा, ₹0 दिखाएगा
+                    document.getElementById("walletBalance").innerText = "0";
                 });
         }
 
         function closeWallet() {
             document.getElementById("walletScreen").style.display = "none";
             document.getElementById("nameScreen").style.display = "block";
+        }
+
+        function requestWithdrawal() {
+            let upi = document.getElementById("upiInput").value.trim();
+            let balanceText = document.getElementById("walletBalance").innerText;
+            let withdrawAmount = parseFloat(balanceText) || 0;
+
+            if (!upi) {
+                document.getElementById("withdrawMsg").style.color = "#f87171";
+                document.getElementById("withdrawMsg").innerText = "⚠️ कृपया अपनी UPI ID दर्ज करें!";
+                return;
+            }
+
+            if (withdrawAmount <= 0) {
+                document.getElementById("withdrawMsg").style.color = "#f87171";
+                document.getElementById("withdrawMsg").innerText = "⚠️ वॉलेट में बैलेंस ₹0 है!";
+                return;
+            }
+
+            document.getElementById("formPlayerName").value = playerName;
+            document.getElementById("formScore").value = score;
+            document.getElementById("formResult").value = "Withdraw Request";
+            document.getElementById("formAmount").value = withdrawAmount;
+            document.getElementById("formUpi").value = upi;
+            document.getElementById("dataForm").submit();
+
+            addWithdrawnTotal(playerName, withdrawAmount);
+            document.getElementById("walletBalance").innerText = "0";
+
+            sendTelegramAlert("💸 Withdraw Request!\n👤 Player: " + playerName + "\n💰 Amount: ₹" + withdrawAmount + "\n🏦 UPI: " + upi);
+
+            document.getElementById("withdrawMsg").style.color = "#4ade80";
+            document.getElementById("withdrawMsg").innerText = "✅ ₹" + withdrawAmount + " की विड्रॉल रिक्वेस्ट भेज दी गई है! वॉलेट बैलेंस ₹0 हो गया है।";
+            document.getElementById("upiInput").value = "";
         }
 
         function restartGame() {
@@ -432,8 +493,6 @@
                 document.getElementById("instructionText").style.color = "#f87171";
                 document.getElementById("instructionText").innerText = "💦 पैर फिसल गया! पानी में गिरे...";
 
-                sendDataToServer("Loss");
-
                 setTimeout(() => {
                     endGame("Loss", "❌ आप हार गए! पैर फिसलने के कारण खेल समाप्त हुआ।");
                 }, 1000);
@@ -464,6 +523,9 @@
             document.getElementById("formAmount").value = "0"; 
             document.getElementById("formUpi").value = "";
             document.getElementById("dataForm").submit();
+
+            let icon = resultStatus === "Winner" ? "🏆" : "❌";
+            sendTelegramAlert(icon + " Game Over!\n👤 Player: " + playerName + "\n📊 Result: " + resultStatus + "\n⭐ Score: " + score + "/" + targetScore);
         }
     </script>
 </body>
